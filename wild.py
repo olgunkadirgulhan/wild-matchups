@@ -71,7 +71,7 @@ def cap(s): return s[0].upper() + s[1:]
 def sv(k, s): return A[k][STAT[s][1]]
 def fmt(k, s):
     v = sv(k, s)
-    return '—' if v is None else (f'{v:,.0f} KG' if s == 'weight' else f'{v:g} KM/H' if s == 'speed' else f'{v:g} M' if s == 'length' else f'{v:,} PSI')
+    return '—' if v is None else (f'{_lb(v)} LB' if s == 'weight' else f'{v * 0.6214:.0f} MPH' if s == 'speed' else f'{v * 3.281:.1f} FT' if s == 'length' else f'{v:,} PSI')
 def say_stat(k, s):
     v = sv(k, s)
     return {'weight': f'{v:,.0f} kilograms', 'speed': f'{v:g} kilometers per hour', 'bite': f'{v:,} PSI', 'length': f'{v:g} meters'}[s]
@@ -184,7 +184,7 @@ def key_for(k, rnd):
 
 # 2026-12-16: kanal canlandırma testi (14 gün, günde 1): sadece geçmişte iyi giden kısa "kim daha ağır / hızlı / güçlü" kurguları
 # (medyan 260-560, en iyiler 1.0-1.4K; diğerleri 10-200). Sonuç: medyan >500 → devam. --kurgu ile hepsi hâlâ denenebilir.
-KURGU = ['higherlower', 'oddone', 'weightclass', 'outrun', 'race', 'bite', 'teamup', 'scale']
+KURGU = ['higherlower', 'oddone', 'outrun', 'race', 'bite', 'scale']
 
 
 _KW = None
@@ -238,7 +238,36 @@ def pick(rnd, kurgu=None):
 def C(rnd, *o): return rnd.choice(o)
 
 
+WHICH = {'weight': 'Who is heavier', 'speed': 'Who is faster', 'bite': 'Who bites harder', 'length': 'Who is longer'}
+
+
+# 2026-12-16: ABD izleyicisi → pound / mph / feet; ekranın üstünde videonun sorusu (eskiden her videoda 'WILD MATCHUPS')
+def _lb(kg): x = kg * 2.2046; return f'{round(x, -1) if x >= 100 else round(x):,.0f}'
+
+
+def us_text(t, race=False):
+    num = lambda m: float(m.group(1).replace(',', ''))
+    t = re.sub(r'([\d,]+(?:\.\d+)?) kilograms', lambda m: _lb(num(m)) + ' pounds', t)
+    t = re.sub(r'([\d,]+(?:\.\d+)?) kilometers per hour', lambda m: f'{num(m) * 0.6214:.0f} miles per hour', t)
+    if not race: t = re.sub(r'([\d,]+(?:\.\d+)?) meters', lambda m: f'{num(m) * 3.281:.0f} feet', t)
+    return t
+
+
+def head_of(v):
+    k = v['key'][0]; st = v['scenes'][0].get('s') or next((x for x in v['key'] if x in STAT), None)
+    cmp_ = {'weight': ('IS HEAVIER', 'IS THE HEAVIEST'), 'speed': ('IS FASTER', 'IS THE FASTEST'), 'bite': ('BITES HARDER', 'BITES HARDEST'), 'length': ('IS LONGER', 'IS THE LONGEST')}
+    return {'higherlower': f"WHO {cmp_[st][0]}?" if st else '', 'oddone': f"WHICH ONE {cmp_[st][1]}?" if st else '', 'bite': 'WHO BITES HARDER?',
+            'outrun': 'HOW MANY CAN YOU OUTRUN?', 'race': 'WHO WINS THE SPRINT?',
+            'scale': 'WHICH SIDE IS HEAVIER?' if v['scenes'][0].get('g') else 'HOW MANY TO BALANCE IT?'}.get(k) or 'WILD MATCHUPS'
+
+
 def build(key, rnd):
+    v = _build(key, rnd); v['key'] = key
+    v['beats'] = [us_text(b, key[0] == 'race') for b in v['beats']]; v['desc'] = us_text(v['desc'], key[0] == 'race')
+    return v
+
+
+def _build(key, rnd):
     k = key[0]; B = []; used = []
     if k in ('tape', 'underdog', 'poll'):
         a, b = key[1], key[2]; rounds, champ = tape(a, b); used = [a, b]
@@ -275,12 +304,12 @@ def build(key, rnd):
         title = f'Top 5 Animals by {STAT[s][0].title()}: {TN(ids[-1])} Takes #1'
     elif k == 'higherlower':
         a, b, s = key[1], key[2], key[3]; w = a if sv(a, s) > sv(b, s) else b; used = [a, b]
-        B = [(f'Higher or lower: whose {STAT[s][0].lower()} is bigger, {nm(a)} or {nm(b)}?', dict(t='vs', a=a, b=b, s=s, hide=True)),
+        B = [(f'{WHICH[s]}, {nm(a)} or {nm(b)}?', dict(t='vs', a=a, b=b, s=s, hide=True)),
              ('Pick one.', dict(t='vs', a=a, b=b, s=s, hide=True, timer=True)),
              (f'{cap(nm(a))}: {say_stat(a, s)}. {cap(nm(b))}: {say_stat(b, s)}.', dict(t='round', a=a, b=b, s=s, w=w, n=1, score=None)),
              (f'{cap(nm(w))} takes it by {max(sv(a, s), sv(b, s)) / min(sv(a, s), sv(b, s)):.1f} times.', dict(t='round', a=a, b=b, s=s, w=w, n=1, score=None)),
              ('Did you get it? Comment below.', dict(t='round', a=a, b=b, s=s, w=w, n=1, score=None, cta='DID YOU GET IT?'))]
-        title = f'{TN(a)} vs {TN(b)}: Who Has the Bigger {STAT[s][0].title()}?'
+        title = f'{TN(a)} vs {TN(b)}: {WHICH[s].title()}?'
     elif k == 'truefalse':
         _, a, b, s, f = key; r = sv(a, s) / sv(b, s); tr = r >= f; used = [a, b]
         claim = f'{cap(nm(a))} has at least {f} times the {STAT[s][0].lower()} of {nm(b)}.'
@@ -339,8 +368,9 @@ def build(key, rnd):
             title = f'Shadow Quiz: {TN(o[0])}, {TN(o[1])} or {TN(o[2])}?'
     elif k == 'oddone':
         st, ids = key[1], list(key[2:]); rnd.shuffle(ids); used = ids; best = max(ids, key=lambda x: sv(x, st))
+        HAS = {'speed': 'is the fastest', 'weight': 'is the heaviest', 'bite': 'has the strongest bite', 'length': 'has the longest body'}
         word = {'speed': 'fastest', 'weight': 'heaviest', 'bite': 'strongest bite', 'length': 'longest body'}[st]
-        B = [(f'Which of these four has the {word}?', dict(t='grid', ids=ids, s=st, show=False)),
+        B = [(f'Which of these four {HAS[st]}?', dict(t='grid', ids=ids, s=st, show=False)),
              ('Pick one.', dict(t='grid', ids=ids, s=st, show=False, timer=True)),
              (' '.join(f'{cap(nm(x))}: {say_stat(x, st)}.' for x in ids), dict(t='grid', ids=ids, s=st, show=True)),
              (f'The {word}: {nm(best)}.', dict(t='grid', ids=ids, s=st, show=True, mark=best)),
@@ -478,7 +508,7 @@ def ease(x): x = max(0.0, min(1.0, x)); return 1 - (1 - x) ** 3
 def background(w, h):
     img = Image.new('RGB', (w, h), BG); d = ImageDraw.Draw(img)
     for y in range(0, h, 4):
-        c = int(12 + 10 * math.exp(-((y - h * 0.45) / (h * 0.35)) ** 2)); d.line([(0, y), (w, y)], fill=(c, c, c + 4))
+        u = y / h; d.rectangle([0, y, w, y + 4], fill=tuple(int(a + (b - a) * u) for a, b in zip((104, 56, 178), (34, 18, 78))))
     return img
 
 
@@ -513,8 +543,9 @@ def frame(base, v, bi, t, dur):
     W, H = 1080, 1920; img = base.copy(); d = ImageDraw.Draw(img); sc = v['scenes'][bi]; T = sc['t']
     prev = v['scenes'][bi - 1] if bi else {}
     a_ = 1.0 if (prev.get('t') == T and prev.get('s') == sc.get('s') and prev.get('w') == sc.get('w') and prev.get('n') == sc.get('n')) else ease(t / 0.9)
-    d.text((W // 2, 110), 'WILD MATCHUPS', font=font(TEKO, 96), fill=WHITE, anchor='mm')
-    d.rectangle([W // 2 - 200, 160, W // 2 - 4, 168], fill=RED); d.rectangle([W // 2 + 4, 160, W // 2 + 200, 168], fill=BLUE)
+    hd = head_of(v); hs = 170
+    while d.textlength(hd, font=font(TEKO, hs)) > 1000: hs -= 5
+    d.text((W // 2, 130), hd, font=font(TEKO, hs), fill=GOLD, anchor='mm')
     if T in ('vs', 'round', 'winner', 'tf'):
         a, b = sc['a'], sc['b']; win = sc.get('w')
         corner(img, d, a, 50, 230, 470, 620, RED, glow=(T == 'winner' and win == a))
@@ -570,11 +601,11 @@ def frame(base, v, bi, t, dur):
         d.polygon([(540, 1150), (500, 1300), (580, 1300)], fill=DIM)
         lx, rx, yb = 160, 920, 1150 + 0
         d.line([(lx, yb - tilt * 6 * -1), (rx, yb - tilt * 6)], fill=WHITE, width=10)
-        sa = sil(a, 380, 300); img.paste(sa, (lx - 40, yb - 320 + tilt * 6), sa); d.text((lx + 150, yb + 60), NM(a), font=font(TEKO, 54), fill=RED, anchor='mm')
+        sa = sil(a, 380, 300); img.paste(sa, (lx - 40, yb - 320 + tilt * 6), sa); d.text((lx + 150, yb + 190), NM(a), font=font(TEKO, 54), fill=RED, anchor='mm')
         g = sc.get('g') or 1; bw_ = max(70, 220 // max(1, min(g, 4)))
         for gi in range(min(g, 8)):
             sb = sil(b, bw_, int(bw_ * 0.8)); img.paste(sb, (rx - 60 - (gi % 4 + 1) * (bw_ - 10), yb - int(bw_ * 0.8) - 20 - (gi // 4) * int(bw_ * 0.7) - int(tilt * 6)), sb)
-        d.text((rx - 120, yb + 60), (f'{g} × ' if g > 1 else '') + NM(b), font=font(TEKO, 54), fill=BLUE, anchor='mm')
+        d.text((rx - 120, yb + 190), (f'{g} × ' if g > 1 else '') + NM(b), font=font(TEKO, 54), fill=BLUE, anchor='mm')
         if n and not sc.get('g'):
             d.text((W // 2, 600), f'{n * (a_ if sc.get("anim") else 1):,.0f}', font=font(TEKO, 260), fill=GOLD, anchor='mm')
             d.text((W // 2, 760), f'{PL(b).upper()} = 1 {NM(a)}', font=font(TEKO, 70), fill=WHITE, anchor='mm')
@@ -620,17 +651,17 @@ def frame(base, v, bi, t, dur):
         for i, (x, spd_, col) in enumerate(((a, va, RED), (b, vb, BLUE))):
             y = 520 + i * 420; d.rectangle([60, y + 300, 1020, y + 310], fill=DIM)
             d.line([(960, y), (960, y + 310)], fill=WHITE, width=6)
-            px = 70 + 860 * p * spd_ / vm; s_ = sil(x, 260, 220, col); img.paste(s_, (int(px - s_.width + 40), y + 300 - s_.height), s_)
-            d.text((70, y + 350), f'{NM(x)} · {fmt(x, "speed")}', font=font(TEKO, 56), fill=col, anchor='lm')
+            s_ = sil(x, 260, 220, WHITE); px = 60 + s_.width + (910 - s_.width) * p * spd_ / vm; img.paste(s_, (int(px - s_.width), y + 300 - s_.height), s_)
+            d.text((70, y + 350), f'{NM(x)} · {fmt(x, "speed")}', font=font(TEKO, 64), fill=WHITE, anchor='lm')
     if sc.get('timer'): d.text((W // 2, 1450), f'{max(0, 3 - int(t * 1.2))}', font=font(TEKO, 160), fill=GOLD, anchor='mm')
     if sc.get('cta'):
         d.rounded_rectangle([140, 1580, 940, 1720], radius=24, fill=RED)
         d.text((W // 2, 1650), sc['cta'], font=font(TEKO, 84), fill=WHITE, anchor='mm')
     else:
-        f = font(RAJM, 48); ls = wrap(d, v['beats'][bi], f, 960)
-        groups = [ls[i:i + 3] for i in range(0, len(ls), 3)] or [[]]
+        f = font(RAJ, 64); ls = wrap(d, v['beats'][bi], f, 980)
+        groups = [ls[i:i + 2] for i in range(0, len(ls), 2)] or [[]]
         for j, l in enumerate(groups[min(len(groups) - 1, int(t / max(dur, 0.1) * len(groups)))]):
-            d.text((W // 2, 1590 + j * 58), l, font=f, fill=WHITE, anchor='mm')
+            d.text((W // 2, 1560 + j * 76), l, font=f, fill=WHITE, anchor='mm')
     return img
 
 
