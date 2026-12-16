@@ -182,6 +182,10 @@ def key_for(k, rnd):
     if k == 'bite':
         a, b = sorted(rnd.sample([x for x in L if sv(x, 'bite')], 2)); return [k, a, b]
 
+# 2026-12-16: kanal canlandırma testi (14 gün, günde 1): sadece geçmişte iyi giden kısa "kim daha ağır / hızlı / güçlü" kurguları
+# (medyan 260-560, en iyiler 1.0-1.4K; diğerleri 10-200). Sonuç: medyan >500 → devam. --kurgu ile hepsi hâlâ denenebilir.
+KURGU = ['higherlower', 'oddone', 'weightclass', 'outrun', 'race', 'bite', 'teamup', 'scale']
+
 
 _KW = None
 
