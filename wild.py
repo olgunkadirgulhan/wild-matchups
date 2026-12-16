@@ -492,7 +492,7 @@ def sil(k, w, h, col=WHITE, flip=False):
     if key not in _SC:
         im = Image.open(SIL / f'{k}.png').convert('RGBA'); bb = im.split()[3].getbbox()
         if bb: im = im.crop(bb)
-        im.thumbnail((w, h), Image.LANCZOS)
+        z = min(w / im.width, h / im.height); im = im.resize((max(1, int(im.width * z)), max(1, int(im.height * z))), Image.LANCZOS)   # küçük çizimler de kutuyu doldurur
         a = im.split()[3]
         if k == 'zebra':                                   # çizgili çizim: içini doldur
             from PIL import ImageFilter
