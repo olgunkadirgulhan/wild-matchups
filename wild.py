@@ -849,7 +849,9 @@ def main():
             if tkey(v['title']) not in seen: break
         else:
             raise SystemExit('25 denemede yeni başlık bulunamadı')
-        log(f'[wild] {tid} → {v["title"]}'); mp4 = render(v, OUT / f'short_{stamp}.mp4')
+        log(f'[wild] {tid} → {v["title"]}'); 
+        from studio3d import show   # 3D characters (Fennec Studio engine); None → the old look
+        out = OUT / f'short_{stamp}.mp4'; mp4 = show.render(sys.modules[__name__], v, out, len(seen)) or render(v, out)
     if DRY:
         log(f'  [dry-run] {mp4}\n{v["desc"]}'); return
     api = yt(); ch = api.channels().list(part='id,snippet', mine=True).execute()['items'][0]

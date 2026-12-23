@@ -27,17 +27,26 @@ concurrency:
 jobs:
   make:
     if: (github.event_name != 'schedule' && !inputs.auto) || vars.LIVE == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04   # 3D: software GPU, about 1 minute of work per second of video
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       # 2026-12-16: apt iki kez 10+ dk takıldı → ffmpeg pip paketinden
       - run: pip install -q imageio-ffmpeg && sudo ln -sf "$(python -c 'import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - run: pip install -q Pillow --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.8.0" "kokoro>=0.9.4" soundfile "misaki[en]" "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" google-api-python-client google-auth requests
+      - if: vars.ENGINE3D && vars.ENGINE3D != 'off'
+        run: npm i --no-save --no-audit --no-fund playwright@1.56   # 3D engine runs in the preinstalled Chrome
       - env:
+          ENGINE3D: ${{ vars.ENGINE3D }}
+          ENGINE3D_FROM: ${{ vars.ENGINE3D_FROM }}
+          FS_EMAIL: ${{ secrets.FS_EMAIL }}
+          FS_PW: ${{ secrets.FS_PW }}
+          KALITE: "1080,1,24"
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
